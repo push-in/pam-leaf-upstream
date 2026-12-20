@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 if (!defined('LEAF_WORKER')) {
     /**
-     * True when this script was started as a worker (Eien, FrankenPHP worker mode).
+     * True when this script was started as a worker (Eien, FrankenPHP worker mode,
+     * or another runtime that sets LEAF_WORKER=1 and calls App::handleWorkerRequest()).
      *
      * The runtime announces itself through the environment, and apps are free to
      * rewrite the environment while they boot (Leaf MVC reloads it from .env), so
@@ -12,7 +13,8 @@ if (!defined('LEAF_WORKER')) {
      */
     define(
         'LEAF_WORKER',
-        isset($_SERVER['FRANKENPHP_WORKER']) && function_exists('frankenphp_handle_request')
+        (isset($_SERVER['FRANKENPHP_WORKER']) && function_exists('frankenphp_handle_request'))
+            || filter_var($_SERVER['LEAF_WORKER'] ?? getenv('LEAF_WORKER'), FILTER_VALIDATE_BOOLEAN)
     );
 }
 
