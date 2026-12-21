@@ -68,6 +68,26 @@ test('MAX_REQUESTS still stops the FrankenPHP loop', function () {
     expect($result['left'])->toBe(['/stop']);
 });
 
+test('a worker works out the Secure session cookie for each request', function () {
+    $result = runWorkerFixture(['LEAF_WORKER' => '1']);
+
+    // the app was built with no request, over no HTTPS
+    expect(json_decode($result['cookieOverHttps']['body'], true))->toBe(['secure' => true]);
+    expect(json_decode($result['cookieOverHttp']['body'], true))->toBe(['secure' => false]);
+    // a secure flag the app sets itself is left alone
+    expect(json_decode($result['cookieConfigured']['body'], true))->toBe(['secure' => true]);
+});
+
+test('FrankenPHP worker mode works out the Secure session cookie for each request', function () {
+    $result = runWorkerFixture(['FRANKENPHP_WORKER' => '1', 'TEST_QUEUE' => 'https:/cookie /cookie https:/cookie'], 'frankenphp-worker.php');
+
+    expect(array_map(fn ($body) => json_decode($body, true), $result['served']))->toBe([
+        ['secure' => true],
+        ['secure' => false],
+        ['secure' => true],
+    ]);
+});
+
 test('LEAF_WORKER=0 or unset keeps the classic request cycle', function (?string $value) {
     $environment = getenv();
     unset($environment['LEAF_WORKER'], $environment['FRANKENPHP_WORKER']);

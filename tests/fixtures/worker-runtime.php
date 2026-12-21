@@ -18,6 +18,10 @@ app()->get('/stop', function () {
     response()->exit('stopped', 409);
 });
 
+app()->get('/cookie', function () {
+    response()->json(['secure' => app()->config('session.cookie')['secure']]);
+});
+
 app()->onWorkerRequest(function () use (&$events) {
     $events[] = 'reset';
 });
@@ -28,8 +32,13 @@ app()->afterWorkerRequest(function () use (&$events) {
 
 $booted = app()->run();
 
-$serve = function (string $uri) use (&$events) {
+$serve = function (string $uri, bool $https = false) use (&$events) {
     $_SERVER['REQUEST_METHOD'] = 'GET';
+    if ($https) {
+        $_SERVER['HTTPS'] = 'on';
+    } else {
+        unset($_SERVER['HTTPS']);
+    }
     $_SERVER['REQUEST_URI'] = $uri;
     $_SERVER['SCRIPT_NAME'] = '/index.php';
     $_GET = [];
@@ -49,4 +58,11 @@ echo json_encode([
     'first' => $serve('/hello/ada?q=1'),
     'second' => $serve('/hello/grace'),
     'stopped' => $serve('/stop'),
+    'cookieOverHttps' => $serve('/cookie', true),
+    'cookieOverHttp' => $serve('/cookie'),
+    'cookieConfigured' => (function () use ($serve) {
+        app()->config('session.cookie', ['secure' => true, 'httponly' => true, 'samesite' => 'lax']);
+
+        return $serve('/cookie');
+    })(),
 ]);

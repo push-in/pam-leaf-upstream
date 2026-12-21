@@ -2,9 +2,10 @@
 
 // Stands in for FrankenPHP's worker mode: frankenphp_handle_request() fills
 // the superglobals with the next queued request, runs the handler and says
-// whether more requests are coming, like the real function.
+// whether more requests are coming, like the real function. A queued URI
+// that starts with https: is served over HTTPS.
 
-$queue = ['/hello/ada?q=1', '/hello/grace', '/stop'];
+$queue = getenv('TEST_QUEUE') ? explode(' ', getenv('TEST_QUEUE')) : ['/hello/ada?q=1', '/hello/grace', '/stop'];
 $served = [];
 $events = [];
 
@@ -13,6 +14,12 @@ function frankenphp_handle_request(callable $handler): bool
     global $queue, $served;
 
     $uri = array_shift($queue);
+    if (strncmp($uri, 'https:', 6) === 0) {
+        $_SERVER['HTTPS'] = 'on';
+        $uri = substr($uri, 6);
+    } else {
+        unset($_SERVER['HTTPS']);
+    }
     $_SERVER['REQUEST_METHOD'] = 'GET';
     $_SERVER['REQUEST_URI'] = $uri;
     $_SERVER['SCRIPT_NAME'] = '/index.php';
@@ -37,6 +44,10 @@ app()->get('/hello/{name}', function ($name) {
 
 app()->get('/stop', function () {
     response()->exit('stopped', 409);
+});
+
+app()->get('/cookie', function () {
+    response()->json(['secure' => app()->config('session.cookie')['secure']]);
 });
 
 app()->onWorkerRequest(function () use (&$events) {

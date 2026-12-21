@@ -147,8 +147,10 @@ class App extends Router
         $sessionCookie = Config::getStatic('session.cookie') ?? [];
 
         if (($sessionCookie['secure'] ?? null) === null) {
-            $sessionCookie['secure'] = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+            $sessionCookie['secure'] = static::requestIsHttps();
             Config::set('session.cookie', $sessionCookie);
+            // a worker builds the app before any request: work it out again for each one
+            static::$requestSessionCookie = $sessionCookie;
         }
 
         Config::singleton('request', function () {
@@ -485,6 +487,13 @@ class App extends Router
     protected static $requestReleases = [];
 
     /**
+     * The session cookie config Leaf filled in from the request, while the app
+     * has not set its own `secure`; null once the app did.
+     * @var array|null
+     */
+    protected static $requestSessionCookie = null;
+
+    /**
      * Seconds between clear-outs of expired sessions in a worker
      */
     protected const SESSION_CLEANUP_EVERY = 300;
@@ -774,9 +783,29 @@ class App extends Router
             \ini_set('session.gc_probability', '0');
         }
 
+        // the cookie of a session started over HTTPS has to be Secure, and this
+        // request may not be served over the same scheme as the one before. A
+        // session.cookie the app sets after boot is its own and left alone
+        if (static::$requestSessionCookie !== null) {
+            if (Config::getStatic('session.cookie') === static::$requestSessionCookie) {
+                static::$requestSessionCookie['secure'] = static::requestIsHttps();
+                Config::set('session.cookie', static::$requestSessionCookie);
+            } else {
+                static::$requestSessionCookie = null;
+            }
+        }
+
         foreach (static::$requestResets as $reset) {
             $reset();
         }
+    }
+
+    /**
+     * Is the current request served over HTTPS?
+     */
+    protected static function requestIsHttps(): bool
+    {
+        return !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
     }
 
     /**
